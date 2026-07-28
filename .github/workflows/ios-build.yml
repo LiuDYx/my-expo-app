@@ -1,0 +1,62 @@
+name: Build Unsigned IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install deps
+        run: npm ci
+
+      - name: Expo prebuild
+        run: npx expo prebuild --clean
+
+      - name: Install CocoaPods
+        run: |
+          sudo gem install cocoapods
+          cd ios
+          pod install --repo-update
+
+      - name: Build unsigned app
+        run: |
+          cd ios
+
+          xcodebuild build \
+            -workspace *.xcworkspace \
+            -scheme DeutschCards \
+            -configuration Release \
+            -sdk iphoneos \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+
+      - name: Find .app
+        run: |
+          find ~/Library/Developer/Xcode/DerivedData -name "*.app"
+
+      - name: Create IPA
+        run: |
+          APP_PATH=$(find ~/Library/Developer/Xcode/DerivedData -name "DeutschCards.app" | head -1)
+
+          mkdir Payload
+
+          cp -R "$APP_PATH" Payload/
+
+          zip -r DeutschCards-unsigned.ipa Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-ipa
+          path: DeutschCards-unsigned.ipa
